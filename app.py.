@@ -1,0 +1,97 @@
+
+import os
+import requests
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
+app = Flask(__name__)
+
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": ["https://afi-store.subsite.site"]
+        }
+    }
+)
+
+MELO_BASE_URL = "https://api.melostore.id"
+
+def melo_headers():
+    api_key = os.getenv("MELO_API_KEY")
+    secret_key = os.getenv("MELO_SECRET_KEY")
+
+    if not api_key or not secret_key:
+        raise RuntimeError("MeloStore API credentials belum diatur")
+
+    return {
+        "X-API-Key": api_key,
+        "X-Secret-Key": secret_key,
+        "Accept": "application/json"
+    }
+
+def melo_get(path, params=None):
+    return requests.get(
+        MELO_BASE_URL + path,
+        headers=melo_headers(),
+        params=params or {},
+        timeout=20
+    )
+
+@app.get("/")
+def home():
+    return jsonify({
+        "store": "AFI STORE",
+        "status": "Backend aktif"
+    })
+
+@app.get("/api/health")
+def health():
+    return jsonify({"success": True, "status": "online"})
+
+@app.get("/api/profile")
+def profile():
+    try:
+        response = melo_get("/api/v1/h2h/profile")
+        return jsonify(response.json()), response.status_code
+    except Exception:
+        return jsonify({
+            "success": False,
+            "message": "Gagal menghubungi MeloStore"
+        }), 502
+
+@app.get("/api/catalog")
+def catalog():
+    try:
+        allowed = ["limit", "cursor", "server", "format", "brand_id"]
+        params = {
+            key: request.args[key]
+            for key in allowed
+            if key in request.args
+        }
+
+        response = melo_get(
+            "/api/v1/h2h/pricelists",
+            params
+        )
+
+        return jsonify(response.json()), response.status_code
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "message": "Gagal mengambil katalog produk"
+        }), 502
+
+@app.get("/api/catalog/categories")
+def categories():
+    try:
+        response = melo_get(
+            "/api/v1/h2h/pricelists/categories"
+        )
+        return jsonify(response.json()), response.status_code
+    except Exception:
+        return jsonify({
+            "success": False,
+            "message": "Gagal mengambil kategori"
+        }), 502
